@@ -15,7 +15,7 @@ orchestrator (Claude Code in Actions, factory/ORCHESTRATOR.md)
    ▼
 ci.yml           lint, typecheck, tests              (required)
 risk-gate.yml    risk tier + blast radius comment    (required)
-ai-review.yml    AI code review comments             (advisory)
+ai-review.yml    AI code review comments             (advisory, on demand: `ai-review` label)
    ▼
 ZERO risk → gate approves, auto-merges once CI is green
 anything else → a person approves and merges
@@ -51,7 +51,12 @@ The blast radius comes from [`factory/journeys.yml`](factory/journeys.yml), whic
    bash factory/setup/configure-repo.sh TrevorHarless/software-factory
    ```
 3. Install the Claude GitHub App on the repo: <https://github.com/apps/claude>.
-4. Add the API key: `gh secret set ANTHROPIC_API_KEY --repo TrevorHarless/software-factory`.
+4. Create a subscription token and store it as a secret (paste the token when asked):
+   ```bash
+   claude setup-token
+   gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo TrevorHarless/software-factory
+   ```
+   Runs then use your Claude plan's usage limits. For a shared team setup, use an API key instead: store it as `ANTHROPIC_API_KEY` and change `claude_code_oauth_token` to `anthropic_api_key` in the three Claude workflows.
 
 ## Try it
 
@@ -80,4 +85,5 @@ See [`docs/api.md`](docs/api.md) for the routes.
 - Risk is path-based only. A model-judged middle band (for example, "is this `src/plants` change really LOW?") is a next step.
 - Blast radius uses the path map, not an import graph.
 - One repo. `factory/registry.yml` is where multi-repo routing would start.
+- AI review only runs when someone adds the `ai-review` label, to save usage. To re-run it, remove the label and add it again.
 - `enforce_admins` is off, so repo admins can still bypass the gate.

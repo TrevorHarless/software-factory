@@ -1,11 +1,13 @@
 name: AI code review
 
-# Advisory: posts findings as PR comments. It is not a required check, and it
-# never approves. The merge decision belongs to the risk gate and to people.
+# Advisory and on demand: add the `ai-review` label to a PR to run it (again).
+# It posts findings as PR comments, is not a required check, and never approves.
+# The merge decision belongs to the risk gate and to people. On demand because
+# each run uses the Claude subscription's usage limits.
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [labeled]
 
 permissions:
   contents: read
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   review:
     # Secrets are not available to fork PRs, and fork code should not steer an agent.
-    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    if: github.event.label.name == 'ai-review' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,7 +31,7 @@ jobs:
 
       - uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Review criteria live here (from the base branch's workflow) rather than
           # in a repo file, so the PR under review cannot weaken them.
           prompt: |
