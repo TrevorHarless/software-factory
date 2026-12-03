@@ -69,9 +69,13 @@ jobs:
           gh label create risk:low    --repo "$REPO" --color d4c5f9 --description "Needs a person" --force
           gh label create risk:medium --repo "$REPO" --color fbca04 --description "Needs a person" --force
           gh label create risk:high   --repo "$REPO" --color d73a4a --description "Needs a person; auth/billing/data/factory" --force
-          gh pr edit "$PR" --repo "$REPO" \
-            --remove-label risk:zero --remove-label risk:low --remove-label risk:medium --remove-label risk:high \
-            --add-label "risk:${TIER}"
+          # Remove only the other tiers: removing and adding the same label in one
+          # edit drops it.
+          remove=()
+          for t in zero low medium high; do
+            if [ "$t" != "$TIER" ]; then remove+=(--remove-label "risk:$t"); fi
+          done
+          gh pr edit "$PR" --repo "$REPO" "${remove[@]}" --add-label "risk:${TIER}"
 
       - name: Post or update the gate comment
         run: |
