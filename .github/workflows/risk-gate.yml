@@ -6,16 +6,17 @@ name: Risk gate
 # SECURITY: pull_request_target runs this file and the classifier from the BASE
 # branch with a write token. The PR's code is never checked out or executed;
 # only its list of changed file names is read. Do not add steps that run PR code.
+#
+# Two jobs, so the one that runs repo code (npm ci, the classifier) never holds
+# contents: write. Only `merge-decision`, which runs nothing but `gh`, can turn
+# on auto-merge.
 
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [staging]
 
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
+permissions: {}
 
 concurrency:
   group: risk-gate-${{ github.event.pull_request.number }}
@@ -27,6 +28,12 @@ jobs:
     name: risk-gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      tier: ${{ steps.gate.outputs.tier }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -87,22 +94,37 @@ jobs:
             gh pr comment "$PR" --repo "$REPO" --body-file gate-comment.md
           fi
 
-      # Only same-repo, non-draft PRs can auto-merge. A fork PR never can, even a typo fix.
+  merge-decision:
+    name: merge-decision
+    needs: gate
+    # Runs even when the gate failed, so a failure always withdraws auto-merge.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # enabling auto-merge needs it
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      # Only a successful ZERO verdict on a same-repo, non-draft PR can auto-merge.
+      # A fork PR never can, even a typo fix.
+      AUTO_MERGE: >-
+        ${{ needs.gate.result == 'success' &&
+            needs.gate.outputs.tier == 'zero' &&
+            !github.event.pull_request.draft &&
+            github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
       - name: ZERO risk — approve and enable auto-merge
-        if: >-
-          steps.gate.outputs.tier == 'zero' &&
-          !github.event.pull_request.draft &&
-          github.event.pull_request.head.repo.full_name == github.repository
+        if: env.AUTO_MERGE == 'true'
         run: |
           gh pr review "$PR" --repo "$REPO" --approve \
             --body "Risk gate: ZERO risk (docs/copy only). Auto-merging to staging once CI passes."
           gh pr merge "$PR" --repo "$REPO" --auto --squash
 
       - name: Not ZERO — withdraw any earlier gate approval and auto-merge
-        if: >-
-          !(steps.gate.outputs.tier == 'zero' &&
-            !github.event.pull_request.draft &&
-            github.event.pull_request.head.repo.full_name == github.repository)
+        if: env.AUTO_MERGE != 'true'
         run: |
           gh pr merge "$PR" --repo "$REPO" --disable-auto 2>/dev/null || true
           for id in $(gh api "repos/${REPO}/pulls/${PR}/reviews" --paginate \
