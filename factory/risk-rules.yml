@@ -1,0 +1,52 @@
+# Risk tiers for the merge gate (factory/scripts/gate.ts).
+#
+# Each changed file gets the first tier, checked in `order`, whose patterns
+# match it. The pull request's risk is its riskiest file. Files that match no
+# pattern get `default`, so anything new fails closed.
+#
+#   zero   -> auto-approved and auto-merged to staging once CI passes
+#   low+   -> a person must approve
+#
+# This file is itself HIGH risk (factory/**): the factory cannot loosen its own gate.
+
+order: [high, medium, low, zero]
+default: medium
+
+tiers:
+  high:
+    # Money, identity and data
+    - "src/auth/**"
+    - "src/billing/**"
+    - "src/db.ts"
+    - "migrations/**"
+    # The factory's own controls and agent instructions
+    - "factory/**"
+    - ".github/**"
+    - ".claude/**"
+    - "CLAUDE.md"
+    # Build and dependency surface
+    - "package.json"
+    - "package-lock.json"
+    - ".nvmrc"
+    - "tsconfig.json"
+    - "eslint.config.js"
+    - "vitest.config.*"
+
+  medium:
+    - "src/reminders/**"
+    - "src/app.ts"
+    - "src/server.ts"
+    - "src/http.ts"
+    - "src/copy/*.ts"
+
+  low:
+    - "src/plants/**"
+    # Tests ship no runtime code, but weakening them makes later changes riskier,
+    # so a person still looks.
+    - "tests/**"
+
+  zero:
+    # Docs and UI copy only. strings.json is data: it cannot run code.
+    - "docs/**"
+    - "**/*.md"
+    - "src/copy/strings.json"

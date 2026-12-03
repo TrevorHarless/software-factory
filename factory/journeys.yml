@@ -1,0 +1,46 @@
+# Customer journeys and the code each one depends on. The gate intersects a
+# pull request's changed files with these paths and lists the journeys it can
+# break, so reviewers know what to try on staging.
+journeys:
+  - id: sign-in
+    name: Sign up and sign in
+    try_it: Create an account, sign out, sign back in.
+    paths:
+      - "src/auth/**"
+      - "src/db.ts"
+      - "migrations/**"
+      - "src/app.ts"
+
+  - id: manage-plants
+    name: Add and water plants
+    try_it: Add three plants, water one, delete one.
+    paths:
+      - "src/plants/**"
+      - "src/billing/limits.ts"
+      - "src/db.ts"
+      - "migrations/**"
+      - "src/app.ts"
+
+  - id: reminders
+    name: Get watering reminders
+    try_it: Add a plant last watered a week ago with a 3-day interval; check /reminders.
+    paths:
+      - "src/reminders/**"
+      - "src/plants/**"
+      - "src/app.ts"
+
+  - id: upgrade
+    name: Upgrade to Premium
+    try_it: Add 3 plants, hit the limit, check out, confirm via webhook, add a 4th.
+    paths:
+      - "src/billing/**"
+      - "src/auth/**"
+      - "src/db.ts"
+      - "migrations/**"
+      - "src/app.ts"
+
+  - id: copy
+    name: Messages users read
+    try_it: Trigger the changed message and read it.
+    paths:
+      - "src/copy/**"

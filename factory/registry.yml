@@ -1,0 +1,18 @@
+# Which repositories the factory may work in, and how to verify each one.
+# The planner subagent reads this to decide where a task belongs. The pilot has
+# one repo; add entries here to make the factory multi-repo later.
+repos:
+  - name: plantpal
+    github: TrevorHarless/software-factory
+    description: Plant-watering web API (Express + SQLite).
+    base_branch: staging
+    branch_prefix: factory/
+    owns:
+      - accounts and sign-in
+      - plants and watering reminders
+      - premium upgrades and billing
+    commands:
+      install: npm ci
+      lint: npm run lint
+      typecheck: npm run typecheck
+      test: npm test

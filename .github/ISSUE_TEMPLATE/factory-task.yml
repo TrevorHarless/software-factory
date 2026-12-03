@@ -1,0 +1,30 @@
+name: Factory task
+description: A task for the software factory. A maintainer adds the `factory` label to start it.
+title: "[factory] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write this for an agent that cannot ask you questions. A maintainer reads it, then adds the **factory** label to start the run.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What should change?
+      description: One or two sentences, from the user's point of view.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist the agent turns into tests.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What the agent must not touch.

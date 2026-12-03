@@ -1,0 +1,19 @@
+{
+  "errors": {
+    "emailTaken": "That email already has a PlantPal account.",
+    "invalidCredentials": "Email or password is incorrect.",
+    "unauthorized": "Please sign in first.",
+    "invalidEmail": "Please enter a valid email address.",
+    "weakPassword": "Passwords need at least 8 characters.",
+    "invalidPlant": "Give your plant a name and a watering interval between 1 and 60 days.",
+    "plantNotFound": "We couldn't find that plant.",
+    "freePlanLimit": "Free accounts can track up to {limit} plants. Upgrade to Premium for unlimited plants.",
+    "checkoutNotFound": "That checkout session doesn't exist.",
+    "badWebhookSecret": "Webhook signature is not valid.",
+    "internal": "Something went wrong on our end."
+  },
+  "reminders": {
+    "dueToday": "Time to water {name}!",
+    "overdue": "{name} is {days} day(s) overdue for water."
+  }
+}

@@ -1,0 +1,109 @@
+name: Risk gate
+
+# Classifies every PR into staging, posts the blast radius, and auto-approves +
+# auto-merges ZERO-risk PRs. Everything else waits for a person.
+#
+# SECURITY: pull_request_target runs this file and the classifier from the BASE
+# branch with a write token. The PR's code is never checked out or executed;
+# only its list of changed file names is read. Do not add steps that run PR code.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    branches: [staging]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: risk-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # This name is a required status check on `staging`.
+    name: risk-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out the base branch (trusted code only)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+
+      - name: Fetch the PR's commits (read as data, never run)
+        run: git fetch --no-tags origin "+refs/pull/${PR}/head:refs/remotes/pr/head"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Classify risk and blast radius
+        id: gate
+        run: |
+          git diff --name-only --no-renames "${BASE_SHA}...${HEAD_SHA}" > changed-files.txt
+          npx tsx factory/scripts/gate.ts < changed-files.txt > gate.json
+          tier="$(jq -r .tier gate.json)"
+          echo "tier=${tier}" >> "$GITHUB_OUTPUT"
+          jq -r .markdown gate.json > gate-comment.md
+          cat gate-comment.md >> "$GITHUB_STEP_SUMMARY"
+          echo "Risk tier: ${tier}"
+
+      - name: Label the PR
+        env:
+          TIER: ${{ steps.gate.outputs.tier }}
+        run: |
+          gh label create risk:zero   --repo "$REPO" --color 2da44e --description "Docs/copy only; auto-merges" --force
+          gh label create risk:low    --repo "$REPO" --color d4c5f9 --description "Needs a person" --force
+          gh label create risk:medium --repo "$REPO" --color fbca04 --description "Needs a person" --force
+          gh label create risk:high   --repo "$REPO" --color d73a4a --description "Needs a person; auth/billing/data/factory" --force
+          gh pr edit "$PR" --repo "$REPO" \
+            --remove-label risk:zero --remove-label risk:low --remove-label risk:medium --remove-label risk:high \
+            --add-label "risk:${TIER}"
+
+      - name: Post or update the gate comment
+        run: |
+          existing="$(gh api "repos/${REPO}/issues/${PR}/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- factory-risk-gate -->"))) | .id' | head -n1)"
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${existing}" -F body=@gate-comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file gate-comment.md
+          fi
+
+      # Only same-repo, non-draft PRs can auto-merge. A fork PR never can, even a typo fix.
+      - name: ZERO risk — approve and enable auto-merge
+        if: >-
+          steps.gate.outputs.tier == 'zero' &&
+          !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          gh pr review "$PR" --repo "$REPO" --approve \
+            --body "Risk gate: ZERO risk (docs/copy only). Auto-merging to staging once CI passes."
+          gh pr merge "$PR" --repo "$REPO" --auto --squash
+
+      - name: Not ZERO — withdraw any earlier gate approval and auto-merge
+        if: >-
+          !(steps.gate.outputs.tier == 'zero' &&
+            !github.event.pull_request.draft &&
+            github.event.pull_request.head.repo.full_name == github.repository)
+        run: |
+          gh pr merge "$PR" --repo "$REPO" --disable-auto 2>/dev/null || true
+          for id in $(gh api "repos/${REPO}/pulls/${PR}/reviews" --paginate \
+              --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id'); do
+            gh api -X PUT "repos/${REPO}/pulls/${PR}/reviews/${id}/dismissals" \
+              -f message="Risk gate: this PR is no longer ZERO risk; a person must approve." \
+              -f event=DISMISS > /dev/null
+          done
