@@ -22,6 +22,22 @@ gh api -X PUT "repos/${REPO}/actions/permissions/workflow" \
   -f default_workflow_permissions=read \
   -F can_approve_pull_request_reviews=true > /dev/null
 
+# GitHub blocks pull_request_target on public repos by default. The risk gate
+# needs it and never runs PR code, so allow it for that one workflow only.
+echo "→ Allow pull_request_target for risk-gate.yml only"
+POLICY_NAME="Allow pull_request_target for the risk gate only"
+if ! gh api -H "X-GitHub-Api-Version: 2026-03-10" "repos/${REPO}/actions/policies" \
+    --jq '.policies[].name' | grep -qxF "$POLICY_NAME"; then
+  gh api -X POST -H "X-GitHub-Api-Version: 2026-03-10" "repos/${REPO}/actions/policies" --input - > /dev/null <<JSON
+{
+  "name": "${POLICY_NAME}",
+  "enforcement": "active",
+  "conditions": { "workflow_path": { "include": [".github/workflows/risk-gate.yml"], "exclude": [] } },
+  "rules": [ { "type": "restrict_action_events", "parameters": { "allowed_events": ["pull_request_target"] } } ]
+}
+JSON
+fi
+
 echo "→ Protect staging: CI + risk gate must pass, 1 approval, stale approvals dismissed on push"
 gh api -X PUT "repos/${REPO}/branches/staging/protection" --input - > /dev/null <<'JSON'
 {
