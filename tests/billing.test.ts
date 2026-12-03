@@ -34,6 +34,32 @@ describe('billing', () => {
     expect(await addPlants(app, auth, 1)).toEqual([201]);
   });
 
+  it('allows 5 plants on the free plan and rejects the 6th with a 402', async () => {
+    const { app } = makeApp();
+    const auth = `Bearer ${await signUp(app)}`;
+
+    const statuses = await addPlants(app, auth, 6);
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 402]);
+
+    const res = await request(app).post('/plants').set('authorization', auth).send({ name: 'Extra', waterEveryDays: 5 });
+    expect(res.status).toBe(402);
+    expect(res.body.error).toContain('up to 5 plants');
+  });
+
+  it('lets premium users add more than 5 plants', async () => {
+    const { app } = makeApp();
+    const auth = `Bearer ${await signUp(app)}`;
+
+    const checkout = await request(app).post('/billing/checkout').set('authorization', auth);
+    const hook = await request(app)
+      .post('/billing/webhook')
+      .set('x-plantpal-webhook-secret', WEBHOOK_SECRET)
+      .send({ checkoutId: checkout.body.checkoutId });
+    expect(hook.status).toBe(200);
+
+    expect(await addPlants(app, auth, 7)).toEqual([201, 201, 201, 201, 201, 201, 201]);
+  });
+
   it('rejects a webhook with the wrong secret', async () => {
     const { app } = makeApp();
     const auth = `Bearer ${await signUp(app)}`;
