@@ -53,8 +53,10 @@ JSON
 
 echo "→ Labels"
 gh label create factory --repo "$REPO" --color 5319e7 --description "Send this issue to the software factory" --force
+gh label create ai-review --repo "$REPO" --color 1d76db --description "Run the AI code review on this PR" --force
 
 echo
 echo "Done. Still to do by hand:"
 echo "  1. Install the Claude GitHub App on ${REPO}:  https://github.com/apps/claude"
-echo "  2. Add the API key secret:                    gh secret set ANTHROPIC_API_KEY --repo ${REPO}"
+echo "  2. Make a subscription token with: claude setup-token"
+echo "     then store it:                 gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo ${REPO}"
